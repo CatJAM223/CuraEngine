@@ -51,7 +51,7 @@ jobs:
             if ldd "validation/$variant" | grep -q 'not found'; then exit 1; fi
             ctest --test-dir build/Release --no-tests=error --output-on-failure --timeout 180 --output-junit "$PWD/validation/results/$variant.xml" || touch "validation/results/$variant.failed"
           done
-      - name: Slice each model three times per build
+      - name: Slice each model three times per build using one thread
         run: |
           python validation/compare.py
           test ! -f validation/results/base.failed

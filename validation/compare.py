@@ -34,7 +34,7 @@ def run():
             for trial in range(3):
                 for b in builds[::1 if (trial + index) % 2 == 0 else -1]:
                     path = OUT / f"{model.stem}-{b}-{trial}.gcode"
-                    cmd = [str(ROOT / b), "slice", "--force-read-parent", "--force-read-nondefault", "-j", str(defs / "fdmprinter.def.json"),
+                    cmd = [str(ROOT / b), "slice", "-m1", "--force-read-parent", "--force-read-nondefault", "-j", str(defs / "fdmprinter.def.json"),
                            "-s", "layer_height=0.2", "-s", "layer_height_0=0.2",
                            "-s", "adhesion_type=none", "-s", "center_object=true",
                            "-e0", "-j", str(defs / "fdmextruder.def.json"),
