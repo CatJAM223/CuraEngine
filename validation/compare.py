@@ -18,6 +18,14 @@ def inspect_gcode(path):
     digest = hashlib.sha256("\n".join(steps).encode()).hexdigest()
     return digest, len(layers), len(steps)
 
+def command(b, model, path):
+    defs = ROOT / "definitions"
+    return [str(ROOT / b), "slice", "-m1", "--force-read-parent", "--force-read-nondefault", "-j", str(defs / "fdmprinter.def.json"),
+           "-s", "layer_height=0.2", "-s", "layer_height_0=0.2",
+           "-s", "adhesion_type=none", "-s", "center_object=true",
+           "-e0", "-j", str(defs / "fdmextruder.def.json"),
+           "-s", "machine_nozzle_size=0.4", "-l", str(model), "-o", str(path)]
+
 def run():
     models = sorted((ROOT / "models").glob("*.stl"))
     assert len(models) == 30
@@ -34,11 +42,7 @@ def run():
             for trial in range(3):
                 for b in builds[::1 if (trial + index) % 2 == 0 else -1]:
                     path = OUT / f"{model.stem}-{b}-{trial}.gcode"
-                    cmd = [str(ROOT / b), "slice", "-m1", "--force-read-parent", "--force-read-nondefault", "-j", str(defs / "fdmprinter.def.json"),
-                           "-s", "layer_height=0.2", "-s", "layer_height_0=0.2",
-                           "-s", "adhesion_type=none", "-s", "center_object=true",
-                           "-e0", "-j", str(defs / "fdmextruder.def.json"),
-                           "-s", "machine_nozzle_size=0.4", "-l", str(model), "-o", str(path)]
+                    cmd = command(b, model, path)
                     try:
                         with path.with_suffix(".log").open("w") as log:
                             start = time.perf_counter()

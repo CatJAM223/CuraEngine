@@ -51,6 +51,12 @@ jobs:
             if ldd "validation/$variant" | grep -q 'not found'; then exit 1; fi
             ctest --test-dir build/Release --no-tests=error --output-on-failure --timeout 180 --output-junit "$PWD/validation/results/$variant.xml" || touch "validation/results/$variant.failed"
           done
+      - name: Build instrumented copy and compare filter modes
+        run: |
+          python validation/trace.py
+          cmake --build --preset conan-release --target CuraEngine
+          cp build/Release/CuraEngine validation/probe
+          python validation/diagnose.py
       - name: Slice each model three times per build using one thread
         run: |
           python validation/compare.py
