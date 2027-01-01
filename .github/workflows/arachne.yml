@@ -34,6 +34,10 @@ jobs:
           conan config install "$RUNNER_TEMP/config"
           conan profile detect --force
           conan install . --build=missing -s build_type=Release -s compiler.cppstd=20 -c tools.build:jobs=2 -c tools.build:skip_test=False -o '&:enable_plugins=False' -o '&:enable_arcus=False'
+          source build/Release/generators/conanrun.sh
+          tbb=$(find "$(conan config home)/p" -name libtbbmalloc.so.2 -print -quit)
+          if test -n "$tbb"; then export LD_LIBRARY_PATH="$(dirname "$tbb"):$LD_LIBRARY_PATH"; fi
+          echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
       - name: Build and test both versions
         run: |
           for variant in base patched; do
@@ -43,6 +47,8 @@ jobs:
             cmake --preset conan-release -DENABLE_TESTING=ON
             cmake --build --preset conan-release
             cp build/Release/CuraEngine "validation/$variant"
+            ldd "validation/$variant"
+            if ldd "validation/$variant" | grep -q 'not found'; then exit 1; fi
             ctest --test-dir build/Release --no-tests=error --output-on-failure --timeout 180 --output-junit "$PWD/validation/results/$variant.xml" || touch "validation/results/$variant.failed"
           done
       - name: Slice each model three times per build
@@ -50,6 +56,14 @@ jobs:
           python validation/compare.py
           test ! -f validation/results/base.failed
           test ! -f validation/results/patched.failed
+      - name: Report results
+        if: always()
+        run: |
+          cd validation/results
+          head -n 12 comparison.csv || true
+          for f in angle-base-0.log angle-patched-0.log; do
+            if test -f "$f"; then tail -n 24 "$f"; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

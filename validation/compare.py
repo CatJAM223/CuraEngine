@@ -58,6 +58,12 @@ def run():
                 if not same:
                     print("Review changed instructions:", model.name, b)
             f.flush()
+    with (OUT / "comparison.csv").open() as report:
+        rows = list(csv.DictReader(report))
+    for b in builds:
+        group = [row for row in rows if row["build"] == b]
+        print(b, len(group), "models, sum of medians", sum(float(r["median_seconds"]) for r in group))
+        print(b, "different from base:", [r["model"] for r in group if r["same_as_base"] != "True"])
     if failures:
         raise SystemExit(str(failures[:10]))
 
