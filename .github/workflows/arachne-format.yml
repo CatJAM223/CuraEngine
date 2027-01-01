@@ -1,0 +1,41 @@
+name: Check Arachne C++ formatting
+on:
+  push:
+    branches: [test/arachne-format]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed lines in all three revisions
+        run: |
+          clang-format-18 --version
+          python3 - <<'PY'
+          from subprocess import check_output as read
+          import difflib, re
+          base = "bd3670f00010fd0b40471ff4b7d235ae3292185d"
+          failed = []
+          for revision in ("160405c4fbe6d91082b4d10a8a28b1bb0f9c6c7d", "db94936d63c7bff53bda8f09e052ea91c6a94207", "2f448f022005c7b6229b1a9c712982330576944e"):
+              names = read(["git","diff","--name-only",base,revision,"--","*.cpp","*.h"],text=True).splitlines()
+              for path in names:
+                  changes = read(["git","diff","-U0",base,revision,"--",path],text=True)
+                  ranges = []
+                  for first, size in re.findall(r"^@@ .*?\+(\d+)(?:,(\d+))? @@",changes,re.M):
+                      if size != '0':
+                          ranges.append(f'--lines={first}:{int(first)+int(size or 1)-1}')
+                  if not ranges:
+                      continue
+                  src = read(["git","show",revision+":"+path],text=True)
+                  actual = read(["clang-format-18","--style=file","--assume-filename="+path,*ranges],input=src,text=True)
+                  print(revision,path,ranges)
+                  if actual != src:
+                      print(''.join(difflib.unified_diff(src.splitlines(True),actual.splitlines(True))))
+                      failed.append(path)
+          if failed:
+              raise SystemExit(str(failed))
+          PY
