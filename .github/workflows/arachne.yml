@@ -41,7 +41,7 @@ jobs:
       - name: Build four variants and run CTest
         env:
           ORDERED: 160405c4fbe6d91082b4d10a8a28b1bb0f9c6c7d
-          FILTERED: db94936d63c7bff53bda8f09e052ea91c6a94207
+          FILTERED: ac1e1715425a2c8d27c5a458af69794bac792852
         run: |
           for variant in base ordered filter both; do
             case "$variant" in

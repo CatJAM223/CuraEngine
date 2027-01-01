@@ -16,8 +16,8 @@ using namespace types;
 class TestTrapezoidation : public SkeletalTrapezoidation
 {
 public:
-    using SkeletalTrapezoidation::SkeletalTrapezoidation;
     using SkeletalTrapezoidation::filterCentral;
+    using SkeletalTrapezoidation::SkeletalTrapezoidation;
 };
 
 class CentralChainTest : public testing::Test
