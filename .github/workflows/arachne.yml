@@ -38,47 +38,37 @@ jobs:
           tbb=$(find "$(conan config home)/p" -name libtbbmalloc.so.2 -print -quit)
           if test -n "$tbb"; then export LD_LIBRARY_PATH="$(dirname "$tbb"):$LD_LIBRARY_PATH"; fi
           echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
-      - name: Build and test both versions
+      - name: Build four variants and run CTest
+        env:
+          ORDERED: 160405c4fbe6d91082b4d10a8a28b1bb0f9c6c7d
+          FILTERED: db94936d63c7bff53bda8f09e052ea91c6a94207
         run: |
-          for variant in base patched; do
-            ref="$BASE"
-            if [ "$variant" = patched ]; then ref="$GITHUB_SHA"; fi
-            git restore --source="$ref" -- include/arachne/SkeletalTrapezoidation.h src/arachne/SkeletalTrapezoidation.cpp
+          for variant in base ordered filter both; do
+            case "$variant" in
+              base) ref="$BASE" ;;
+              ordered) ref="$ORDERED" ;;
+              filter) ref="$FILTERED" ;;
+              both) ref="$GITHUB_SHA" ;;
+            esac
+            git restore --source="$ref" -- include/arachne/SkeletalTrapezoidation.h src/arachne/SkeletalTrapezoidation.cpp tests/CMakeLists.txt
             cmake --preset conan-release -DENABLE_TESTING=ON
             cmake --build --preset conan-release
             cp build/Release/CuraEngine "validation/$variant"
-            ldd "validation/$variant"
-            if ldd "validation/$variant" | grep -q 'not found'; then exit 1; fi
             ctest --test-dir build/Release --no-tests=error --output-on-failure --timeout 180 --output-junit "$PWD/validation/results/$variant.xml" || touch "validation/results/$variant.failed"
+            if [ "$variant" = base ]; then
+              git restore --source="$FILTERED" -- tests/CMakeLists.txt
+              cmake --preset conan-release -DENABLE_TESTING=ON
+              cmake --build --preset conan-release --target SkeletalTrapezoidationTest
+              if build/Release/tests/SkeletalTrapezoidationTest --gtest_output=xml:validation/results/red.xml; then
+                echo 'Regression not detected on baseline' && exit 1
+              fi
+              python -c 'import xml.etree.ElementTree as E; r=E.parse("validation/results/red.xml"); assert [c.get("name") for c in r.iter("testcase") if c.find("failure") is not None] == ["RemovesEntirePlateauAtLimitWhenItHasAnAscent"]'
+            fi
           done
-      - name: Build instrumented copy and compare filter modes
+      - name: Compare all builds with one and four threads
         run: |
-          python validation/trace.py
-          cmake --build --preset conan-release --target CuraEngine
-          cp build/Release/CuraEngine validation/probe
-          python validation/diagnose.py
-      - name: Compare native and ordered contour starts in the probe
-        id: order
-        continue-on-error: true
-        run: |
-          python validation/order_control.py
-          cmake --build --preset conan-release --target CuraEngine
-          cp build/Release/CuraEngine validation/probe
-          python validation/repeat.py
-      - name: Slice each model three times per build using one thread
-        run: |
-          python validation/compare.py
-          test ! -f validation/results/base.failed
-          test ! -f validation/results/patched.failed
-          test "${{ steps.order.outcome }}" = success
-      - name: Report results
-        if: always()
-        run: |
-          cd validation/results
-          head -n 12 comparison.csv || true
-          for f in angle-base-0.log angle-patched-0.log; do
-            if test -f "$f"; then tail -n 24 "$f" | cut -c1-300; fi
-          done
+          python validation/matrix.py
+          if compgen -G "validation/results/*.failed" > /dev/null; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
