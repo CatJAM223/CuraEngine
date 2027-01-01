@@ -1,0 +1,58 @@
+name: Arachne 2265 validation
+on:
+  push:
+    branches: [test/arachne-2265]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'CatJAM223/CuraEngine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      BASE: bd3670f00010fd0b40471ff4b7d235ae3292185d
+      CURA: c08abd532e83567e2a5c530bbf418e8e020a43af
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare models, printer definitions and toolchain
+        run: |
+          mkdir -p validation/results validation/definitions
+          python -m pip install 'conan>=2.12,<3' 'cadquery==2.7.0'
+          python validation/models.py
+          for name in fdmprinter fdmextruder; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/Ultimaker/Cura/$CURA/resources/definitions/$name.def.json" -o "validation/definitions/$name.def.json"
+          done
+          git clone --no-checkout https://github.com/Ultimaker/conan-config.git "$RUNNER_TEMP/config"
+          git -C "$RUNNER_TEMP/config" checkout --detach 91d9d60df15e9ba7e83a36e8a490180f984d7d24
+          conan config install "$RUNNER_TEMP/config"
+          conan profile detect --force
+          conan install . --build=missing -s build_type=Release -s compiler.cppstd=20 -c tools.build:jobs=2 -c tools.build:skip_test=False -o '&:enable_plugins=False' -o '&:enable_arcus=False'
+      - name: Build and test both versions
+        run: |
+          for variant in base patched; do
+            ref="$BASE"
+            if [ "$variant" = patched ]; then ref="$GITHUB_SHA"; fi
+            git restore --source="$ref" -- include/arachne/SkeletalTrapezoidation.h src/arachne/SkeletalTrapezoidation.cpp
+            cmake --preset conan-release -DENABLE_TESTING=ON
+            cmake --build --preset conan-release
+            cp build/Release/CuraEngine "validation/$variant"
+            ctest --test-dir build/Release --no-tests=error --output-on-failure --timeout 180 --output-junit "$PWD/validation/results/$variant.xml" || touch "validation/results/$variant.failed"
+          done
+      - name: Slice each model three times per build
+        run: |
+          python validation/compare.py
+          test ! -f validation/results/base.failed
+          test ! -f validation/results/patched.failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arachne-comparison
+          path: validation/results
+          retention-days: 7
