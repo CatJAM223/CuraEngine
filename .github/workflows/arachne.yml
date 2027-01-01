@@ -57,11 +57,20 @@ jobs:
           cmake --build --preset conan-release --target CuraEngine
           cp build/Release/CuraEngine validation/probe
           python validation/diagnose.py
+      - name: Compare native and ordered contour starts in the probe
+        id: order
+        continue-on-error: true
+        run: |
+          python validation/order_control.py
+          cmake --build --preset conan-release --target CuraEngine
+          cp build/Release/CuraEngine validation/probe
+          python validation/repeat.py
       - name: Slice each model three times per build using one thread
         run: |
           python validation/compare.py
           test ! -f validation/results/base.failed
           test ! -f validation/results/patched.failed
+          test "${{ steps.order.outcome }}" = success
       - name: Report results
         if: always()
         run: |
