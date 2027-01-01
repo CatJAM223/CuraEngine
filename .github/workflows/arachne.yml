@@ -62,7 +62,7 @@ jobs:
           cd validation/results
           head -n 12 comparison.csv || true
           for f in angle-base-0.log angle-patched-0.log; do
-            if test -f "$f"; then tail -n 24 "$f"; fi
+            if test -f "$f"; then tail -n 24 "$f" | cut -c1-300; fi
           done
       - uses: actions/upload-artifact@v4
         if: always()

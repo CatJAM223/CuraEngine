@@ -34,7 +34,7 @@ def run():
             for trial in range(3):
                 for b in builds[::1 if (trial + index) % 2 == 0 else -1]:
                     path = OUT / f"{model.stem}-{b}-{trial}.gcode"
-                    cmd = [str(ROOT / b), "slice", "-j", str(defs / "fdmprinter.def.json"),
+                    cmd = [str(ROOT / b), "slice", "--force-read-parent", "--force-read-nondefault", "-j", str(defs / "fdmprinter.def.json"),
                            "-s", "layer_height=0.2", "-s", "layer_height_0=0.2",
                            "-s", "adhesion_type=none", "-s", "center_object=true",
                            "-e0", "-j", str(defs / "fdmextruder.def.json"),
@@ -44,6 +44,8 @@ def run():
                             start = time.perf_counter()
                             subprocess.run(cmd, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=90)
                             elapsed = time.perf_counter() - start
+                        if "[error]" in path.with_suffix(".log").read_text(errors="replace"):
+                            raise ValueError(f"Engine error in {path}")
                         runs[b].append((inspect_gcode(path), elapsed))
                     except (ValueError, OSError, subprocess.SubprocessError) as exc:
                         failures.append((model.name, b, trial, str(exc)))
@@ -57,6 +59,16 @@ def run():
                 writer.writerow([model.name, b, *result, statistics.median(t for _,t in runs[b]), same])
                 if not same:
                     print("Review changed instructions:", model.name, b)
+                    def instructions(version):
+                        source = OUT / f"{model.stem}-{version}-0.gcode"
+                        if not source.exists():
+                            return []
+                        return [s for line in source.read_text(errors="replace").splitlines()
+                                if (s := line.partition(";")[0].strip())]
+                    left, right = instructions("base"), instructions("patched")
+                    print("Commands", len(left), len(right), "layers", result[1])
+                    print("First difference", next(((i, x, y) for i, (x, y) in enumerate(zip(left, right))
+                                                    if x != y), "length only"))
             f.flush()
     with (OUT / "comparison.csv").open() as report:
         rows = list(csv.DictReader(report))
